@@ -70,7 +70,11 @@ export default function QuestionsPage() {
     setEditingId(question.id);
     setCategoryId(String(question.category_id));
     setQuestionText(question.question_text);
-    setOptions(question.options || ["", "", "", "", ""]);
+    setOptions(
+  Array.isArray(question.options)
+    ? question.options
+    : ["", "", "", "", ""]
+);
     setCorrectAnswer(key.correct_answer || "A");
     setExplanation(key.explanation || "");
 
