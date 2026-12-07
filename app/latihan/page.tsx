@@ -6,9 +6,12 @@ import { createClient } from "@/lib/supabase";
 
 export default function LatihanPage() {
   const supabase = createClient();
+
   const [categories, setCategories] = useState<any[]>([]);
   const [selectedCategory, setSelectedCategory] = useState("");
+  const [questions, setQuestions] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadingQuestions, setLoadingQuestions] = useState(false);
   const [message, setMessage] = useState("");
 
   useEffect(() => {
@@ -30,6 +33,28 @@ export default function LatihanPage() {
     loadCategories();
   }, []);
 
+  async function loadQuestions(categoryId: string) {
+    setSelectedCategory(categoryId);
+    setQuestions([]);
+    setMessage("");
+    setLoadingQuestions(true);
+
+    const { data, error } = await supabase
+      .from("questions")
+      .select("id, question_text, options, difficulty")
+      .eq("category_id", categoryId)
+      .eq("is_active", true)
+      .order("created_at", { ascending: true });
+
+    if (error) {
+      setMessage("Gagal memuat soal: " + error.message);
+    } else {
+      setQuestions(data || []);
+    }
+
+    setLoadingQuestions(false);
+  }
+
   return (
     <main style={{
       maxWidth: "900px",
@@ -46,23 +71,26 @@ export default function LatihanPage() {
       {!loading && (
         <div style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
-          gap: "16px",
+          gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
+          gap: "12px",
           marginTop: "24px"
         }}>
           {categories.map((category) => (
             <button
               key={category.id}
-              onClick={() => setSelectedCategory(category.id)}
+              onClick={() => loadQuestions(category.id)}
               style={{
-                padding: "24px",
+                padding: "20px",
                 borderRadius: "12px",
                 border: selectedCategory === category.id
                   ? "2px solid #2563eb"
                   : "1px solid #ddd",
-                background: "white",
+                background: selectedCategory === category.id
+                  ? "#eff6ff"
+                  : "white",
                 cursor: "pointer",
-                fontSize: "18px"
+                fontSize: "18px",
+                fontWeight: "bold"
               }}
             >
               {category.name}
@@ -71,14 +99,41 @@ export default function LatihanPage() {
         </div>
       )}
 
-      {selectedCategory && (
-        <p style={{ marginTop: "24px" }}>
-          Kategori dipilih. Fitur menampilkan soal akan kita buat berikutnya.
-        </p>
-      )}
+      {loadingQuestions && <p>Memuat soal...</p>}
 
-      {!loading && categories.length === 0 && !message && (
-        <p>Belum ada kategori aktif. Silakan hubungi admin.</p>
+      {selectedCategory && !loadingQuestions && (
+        <section style={{ marginTop: "32px" }}>
+          <h2>Daftar Soal</h2>
+          <p>Jumlah soal: {questions.length}</p>
+
+          {questions.map((question, index) => (
+            <div
+              key={question.id}
+              style={{
+                border: "1px solid #ddd",
+                borderRadius: "12px",
+                padding: "20px",
+                marginBottom: "16px"
+              }}
+            >
+              <strong>Soal {index + 1}</strong>
+              <p>{question.question_text}</p>
+
+              {Array.isArray(question.options) &&
+                question.options.map((option: string, i: number) => (
+                  <p key={i}>
+                    {String.fromCharCode(65 + i)}. {option}
+                  </p>
+                ))}
+
+              <small>Tingkat kesulitan: {question.difficulty}</small>
+            </div>
+          ))}
+
+          {questions.length === 0 && (
+            <p>Belum ada soal aktif untuk kategori ini.</p>
+          )}
+        </section>
       )}
     </main>
   );
