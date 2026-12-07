@@ -10,6 +10,7 @@ export default function LatihanPage() {
   const [categories, setCategories] = useState<any[]>([]);
   const [selectedCategory, setSelectedCategory] = useState("");
   const [questions, setQuestions] = useState<any[]>([]);
+  const [selectedAnswers, setSelectedAnswers] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [loadingQuestions, setLoadingQuestions] = useState(false);
   const [message, setMessage] = useState("");
@@ -36,6 +37,7 @@ export default function LatihanPage() {
   async function loadQuestions(categoryId: string) {
     setSelectedCategory(categoryId);
     setQuestions([]);
+    setSelectedAnswers({});
     setMessage("");
     setLoadingQuestions(true);
 
@@ -120,11 +122,39 @@ export default function LatihanPage() {
               <p>{question.question_text}</p>
 
               {Array.isArray(question.options) &&
-                question.options.map((option: string, i: number) => (
-                  <p key={i}>
-                    {String.fromCharCode(65 + i)}. {option}
-                  </p>
-                ))}
+                question.options.map((option: string, i: number) => {
+                  const letter = String.fromCharCode(65 + i);
+                  const isSelected = selectedAnswers[question.id] === letter;
+
+                  return (
+                    <button
+                      key={i}
+                      onClick={() =>
+                        setSelectedAnswers((previous) => ({
+                          ...previous,
+                          [question.id]: letter
+                        }))
+                      }
+                      style={{
+                        display: "block",
+                        width: "100%",
+                        textAlign: "left",
+                        padding: "14px",
+                        marginBottom: "8px",
+                        borderRadius: "8px",
+                        border: isSelected
+                          ? "2px solid #2563eb"
+                          : "1px solid #ddd",
+                        background: isSelected ? "#eff6ff" : "white",
+                        cursor: "pointer",
+                        fontSize: "15px"
+                      }}
+                    >
+                      {letter}. {option}
+                      {isSelected ? " ✓" : ""}
+                    </button>
+                  );
+                })}
 
               <small>Tingkat kesulitan: {question.difficulty}</small>
             </div>
@@ -133,6 +163,10 @@ export default function LatihanPage() {
           {questions.length === 0 && (
             <p>Belum ada soal aktif untuk kategori ini.</p>
           )}
+
+          <p>
+            Jawaban dipilih: {Object.keys(selectedAnswers).length} dari {questions.length} soal
+          </p>
         </section>
       )}
     </main>
