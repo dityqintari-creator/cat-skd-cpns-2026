@@ -32,7 +32,7 @@ export default function QuestionsPage() {
 
     const { data: questionData } = await supabase
       .from("questions")
-      .select("id, category_id, question_text, difficulty, is_active")
+.select("id, category_id, question_text, options, difficulty, is_active")
       .order("created_at", { ascending: false });
 
     setCategories(categoryData || []);
