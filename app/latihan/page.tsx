@@ -13,8 +13,10 @@ export default function LatihanPage() {
   const [selectedAnswers, setSelectedAnswers] = useState<Record<string, string>>({});
   const [doubtful, setDoubtful] = useState<string[]>([]);
   const [currentIndex, setCurrentIndex] = useState(0);
+  const [attemptId, setAttemptId] = useState("");
   const [loading, setLoading] = useState(true);
   const [loadingQuestions, setLoadingQuestions] = useState(false);
+  const [savingAnswer, setSavingAnswer] = useState(false);
   const [message, setMessage] = useState("");
 
   useEffect(() => {
@@ -37,13 +39,41 @@ export default function LatihanPage() {
   }, []);
 
   async function loadQuestions(categoryId: string) {
+    setMessage("");
+    setLoadingQuestions(true);
     setSelectedCategory(categoryId);
     setQuestions([]);
     setSelectedAnswers({});
     setDoubtful([]);
     setCurrentIndex(0);
-    setMessage("");
-    setLoadingQuestions(true);
+    setAttemptId("");
+
+    const { data: userData, error: userError } =
+      await supabase.auth.getUser();
+
+    if (userError || !userData.user) {
+      setMessage("Silakan login terlebih dahulu.");
+      setLoadingQuestions(false);
+      return;
+    }
+
+    const { data: attempt, error: attemptError } = await supabase
+      .from("attempts")
+      .insert({
+        user_id: userData.user.id,
+        category_id: categoryId,
+        status: "in_progress"
+      })
+      .select("id")
+      .single();
+
+    if (attemptError || !attempt) {
+      setMessage("Gagal membuat sesi latihan: " + (attemptError?.message || ""));
+      setLoadingQuestions(false);
+      return;
+    }
+
+    setAttemptId(attempt.id);
 
     const { data, error } = await supabase
       .from("questions")
@@ -59,6 +89,58 @@ export default function LatihanPage() {
     }
 
     setLoadingQuestions(false);
+  }
+
+  async function saveAnswer(questionId: string, answer: string) {
+    if (!attemptId || savingAnswer) return;
+
+    setSavingAnswer(true);
+    setMessage("");
+
+    const { data: existing, error: findError } = await supabase
+      .from("answers")
+      .select("id")
+      .eq("attempt_id", attemptId)
+      .eq("question_id", questionId)
+      .maybeSingle();
+
+    if (findError) {
+      setMessage("Gagal memeriksa jawaban: " + findError.message);
+      setSavingAnswer(false);
+      return;
+    }
+
+    let saveError;
+
+    if (existing) {
+      const result = await supabase
+        .from("answers")
+        .update({ selected_answer: answer })
+        .eq("id", existing.id);
+
+      saveError = result.error;
+    } else {
+      const result = await supabase
+        .from("answers")
+        .insert({
+          attempt_id: attemptId,
+          question_id: questionId,
+          selected_answer: answer
+        });
+
+      saveError = result.error;
+    }
+
+    if (saveError) {
+      setMessage("Jawaban gagal disimpan: " + saveError.message);
+    } else {
+      setSelectedAnswers((previous) => ({
+        ...previous,
+        [questionId]: answer
+      }));
+    }
+
+    setSavingAnswer(false);
   }
 
   function toggleDoubt(questionId: string) {
@@ -96,6 +178,7 @@ export default function LatihanPage() {
             <button
               key={category.id}
               onClick={() => loadQuestions(category.id)}
+              disabled={loadingQuestions || savingAnswer}
               style={{
                 padding: "12px 22px",
                 borderRadius: "8px",
@@ -125,9 +208,7 @@ export default function LatihanPage() {
           }}>
             <strong>Soal {currentIndex + 1} dari {questions.length}</strong>
             <span>
-              Terjawab: {Object.keys(selectedAnswers).filter(
-                (id) => questions.some((q) => q.id === id)
-              ).length} / {questions.length}
+              Terjawab: {Object.keys(selectedAnswers).length} / {questions.length}
             </span>
           </div>
 
@@ -148,7 +229,6 @@ export default function LatihanPage() {
                 <button
                   key={question.id}
                   onClick={() => setCurrentIndex(index)}
-                  title={isDoubtful ? "Ragu-ragu" : answered ? "Sudah dijawab" : "Belum dijawab"}
                   style={{
                     width: "42px",
                     height: "42px",
@@ -185,12 +265,8 @@ export default function LatihanPage() {
                 return (
                   <button
                     key={i}
-                    onClick={() =>
-                      setSelectedAnswers((previous) => ({
-                        ...previous,
-                        [currentQuestion.id]: letter
-                      }))
-                    }
+                    disabled={savingAnswer}
+                    onClick={() => saveAnswer(currentQuestion.id, letter)}
                     style={{
                       display: "block",
                       width: "100%",
@@ -208,6 +284,8 @@ export default function LatihanPage() {
                   </button>
                 );
               })}
+
+            {savingAnswer && <p>Menyimpan jawaban...</p>}
 
             <button
               onClick={() => toggleDoubt(currentQuestion.id)}
@@ -234,31 +312,15 @@ export default function LatihanPage() {
             marginTop: "20px"
           }}>
             <button
-              disabled={currentIndex === 0}
+              disabled={currentIndex === 0 || savingAnswer}
               onClick={() => setCurrentIndex((i) => i - 1)}
-              style={{
-                padding: "12px 20px",
-                borderRadius: "8px",
-                border: "none",
-                background: currentIndex === 0 ? "#ddd" : "#555",
-                color: "white",
-                cursor: currentIndex === 0 ? "not-allowed" : "pointer"
-              }}
             >
               Sebelumnya
             </button>
 
             <button
-              disabled={currentIndex === questions.length - 1}
+              disabled={currentIndex === questions.length - 1 || savingAnswer}
               onClick={() => setCurrentIndex((i) => i + 1)}
-              style={{
-                padding: "12px 20px",
-                borderRadius: "8px",
-                border: "none",
-                background: currentIndex === questions.length - 1 ? "#ddd" : "#2563eb",
-                color: "white",
-                cursor: currentIndex === questions.length - 1 ? "not-allowed" : "pointer"
-              }}
             >
               Berikutnya
             </button>
