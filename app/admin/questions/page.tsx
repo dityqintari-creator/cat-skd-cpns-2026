@@ -15,6 +15,7 @@ export default function QuestionsPage() {
   const [correctAnswer, setCorrectAnswer] = useState("A");
   const [explanation, setExplanation] = useState("");
   const [scores, setScores] = useState(["5", "4", "3", "2", "1"]);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
 
@@ -42,6 +43,48 @@ export default function QuestionsPage() {
     loadData();
   }, []);
 
+  function resetForm() {
+    setCategoryId("");
+    setQuestionText("");
+    setOptions(["", "", "", "", ""]);
+    setCorrectAnswer("A");
+    setExplanation("");
+    setScores(["5", "4", "3", "2", "1"]);
+    setEditingId(null);
+  }
+
+  async function editQuestion(question: any) {
+    setMessage("Memuat soal...");
+
+    const { data: key, error } = await supabase
+      .from("question_keys")
+      .select("*")
+      .eq("question_id", question.id)
+      .single();
+
+    if (error || !key) {
+      setMessage("Gagal memuat kunci jawaban: " + (error?.message || ""));
+      return;
+    }
+
+    setEditingId(question.id);
+    setCategoryId(String(question.category_id));
+    setQuestionText(question.question_text);
+    setOptions(question.options || ["", "", "", "", ""]);
+    setCorrectAnswer(key.correct_answer || "A");
+    setExplanation(key.explanation || "");
+
+    const savedScores = key.tkp_scores || {};
+    setScores(
+      ["A", "B", "C", "D", "E"].map((letter) =>
+        String(savedScores[letter] ?? 0)
+      )
+    );
+
+    setMessage("Soal siap diedit.");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
   async function saveQuestion() {
     if (
       !categoryId ||
@@ -49,35 +92,17 @@ export default function QuestionsPage() {
       options.some((option) => !option.trim()) ||
       !explanation.trim()
     ) {
-      setMessage("Lengkapi semua kolom terlebih dahulu.");
+      setMessage("Lengkapi kategori, soal, pilihan, dan pembahasan.");
       return;
     }
 
-    if (isTKP && scores.some((score) => score === "" || Number(score) < 0)) {
-      setMessage("Lengkapi skor setiap pilihan TKP.");
+    if (isTKP && scores.some((score) => score === "" || Number(score) < 0 || Number(score) > 5)) {
+      setMessage("Skor TKP harus diisi antara 0 sampai 5.");
       return;
     }
 
     setLoading(true);
     setMessage("");
-
-    const { data: newQuestion, error: questionError } = await supabase
-      .from("questions")
-      .insert({
-        category_id: categoryId,
-        question_text: questionText,
-        options,
-        difficulty: "medium",
-        is_active: true,
-      })
-      .select("id")
-      .single();
-
-    if (questionError || !newQuestion) {
-      setMessage("Gagal menyimpan soal: " + (questionError?.message || ""));
-      setLoading(false);
-      return;
-    }
 
     const tkpScores = isTKP
       ? Object.fromEntries(
@@ -88,31 +113,116 @@ export default function QuestionsPage() {
         )
       : null;
 
+    if (editingId) {
+      const { error: questionError } = await supabase
+        .from("questions")
+        .update({
+          category_id: categoryId,
+          question_text: questionText,
+          options,
+        })
+        .eq("id", editingId);
+
+      if (questionError) {
+        setMessage("Gagal mengubah soal: " + questionError.message);
+        setLoading(false);
+        return;
+      }
+
+      const { error: keyError } = await supabase
+        .from("question_keys")
+        .update({
+          correct_answer: correctAnswer,
+          explanation,
+          tkp_scores: tkpScores,
+        })
+        .eq("question_id", editingId);
+
+      setLoading(false);
+
+      if (keyError) {
+        setMessage("Soal berubah, tetapi kunci gagal diperbarui: " + keyError.message);
+        return;
+      }
+
+      setMessage("Soal berhasil diperbarui.");
+    } else {
+      const { data: newQuestion, error: questionError } = await supabase
+        .from("questions")
+        .insert({
+          category_id: categoryId,
+          question_text: questionText,
+          options,
+          difficulty: "medium",
+          is_active: true,
+        })
+        .select("id")
+        .single();
+
+      if (questionError || !newQuestion) {
+        setMessage("Gagal menyimpan soal: " + (questionError?.message || ""));
+        setLoading(false);
+        return;
+      }
+
+      const { error: keyError } = await supabase
+        .from("question_keys")
+        .insert({
+          question_id: newQuestion.id,
+          correct_answer: correctAnswer,
+          explanation,
+          tkp_scores: tkpScores,
+        });
+
+      setLoading(false);
+
+      if (keyError) {
+        setMessage("Soal tersimpan, tetapi kunci gagal disimpan: " + keyError.message);
+        return;
+      }
+
+      setMessage("Soal dan kunci jawaban berhasil disimpan.");
+    }
+
+    resetForm();
+    await loadData();
+    setLoading(false);
+  }
+
+  async function deleteQuestion(id: string) {
+    const confirmed = window.confirm(
+      "Yakin ingin menghapus soal ini beserta kunci jawabannya?"
+    );
+
+    if (!confirmed) return;
+
+    setLoading(true);
+
     const { error: keyError } = await supabase
       .from("question_keys")
-      .insert({
-        question_id: newQuestion.id,
-        correct_answer: correctAnswer,
-        explanation,
-        tkp_scores: tkpScores,
-      });
-
-    setLoading(false);
+      .delete()
+      .eq("question_id", id);
 
     if (keyError) {
-      setMessage(
-        "Soal tersimpan, tetapi kunci jawaban gagal disimpan: " +
-          keyError.message
-      );
+      setMessage("Gagal menghapus kunci: " + keyError.message);
+      setLoading(false);
       return;
     }
 
-    setMessage("Soal dan kunci jawaban berhasil disimpan.");
-    setQuestionText("");
-    setOptions(["", "", "", "", ""]);
-    setCorrectAnswer("A");
-    setExplanation("");
-    setScores(["5", "4", "3", "2", "1"]);
+    const { error: questionError } = await supabase
+      .from("questions")
+      .delete()
+      .eq("id", id);
+
+    setLoading(false);
+
+    if (questionError) {
+      setMessage("Gagal menghapus soal: " + questionError.message);
+      return;
+    }
+
+    setMessage("Soal berhasil dihapus.");
+    if (editingId === id) resetForm();
     await loadData();
   }
 
@@ -125,11 +235,13 @@ export default function QuestionsPage() {
 
         <h1 className="text-2xl font-bold mt-4">Kelola Bank Soal</h1>
         <p className="text-slate-600 mt-1">
-          Tambah dan kelola soal TWK, TIU, dan TKP.
+          Tambah, edit, dan hapus soal TWK, TIU, dan TKP.
         </p>
 
         <section className="bg-white rounded-xl shadow p-5 mt-6">
-          <h2 className="font-bold text-lg mb-4">Tambah Soal Baru</h2>
+          <h2 className="font-bold text-lg mb-4">
+            {editingId ? "Edit Soal" : "Tambah Soal Baru"}
+          </h2>
 
           <label className="block font-medium mb-2">Kategori</label>
           <select
@@ -170,28 +282,20 @@ export default function QuestionsPage() {
             />
           ))}
 
-          <label className="block font-medium mb-2 mt-3">
-            Jawaban Benar
-          </label>
+          <label className="block font-medium mb-2 mt-3">Jawaban Benar</label>
           <select
             className="w-full border rounded-lg p-3 mb-4"
             value={correctAnswer}
             onChange={(e) => setCorrectAnswer(e.target.value)}
           >
             {["A", "B", "C", "D", "E"].map((letter) => (
-              <option key={letter} value={letter}>
-                {letter}
-              </option>
+              <option key={letter} value={letter}>{letter}</option>
             ))}
           </select>
 
           {isTKP && (
             <div className="border rounded-lg p-4 mb-4 bg-blue-50">
               <h3 className="font-bold mb-2">Skor Pilihan TKP</h3>
-              <p className="text-sm text-slate-600 mb-3">
-                Masukkan skor untuk masing-masing pilihan.
-              </p>
-
               {scores.map((score, index) => (
                 <label key={index} className="block mb-3">
                   Pilihan {String.fromCharCode(65 + index)}
@@ -212,28 +316,35 @@ export default function QuestionsPage() {
             </div>
           )}
 
-          <label className="block font-medium mb-2">
-            Pembahasan Soal
-          </label>
+          <label className="block font-medium mb-2">Pembahasan Soal</label>
           <textarea
             className="w-full border rounded-lg p-3 mb-4"
             rows={5}
             value={explanation}
             onChange={(e) => setExplanation(e.target.value)}
-            placeholder="Tuliskan penjelasan jawaban..."
+            placeholder="Tuliskan pembahasan..."
           />
 
-          <button
-            onClick={saveQuestion}
-            disabled={loading}
-            className="bg-blue-900 text-white px-5 py-3 rounded-lg disabled:opacity-50"
-          >
-            {loading ? "Menyimpan..." : "Simpan Soal"}
-          </button>
+          <div className="flex gap-3 flex-wrap">
+            <button
+              onClick={saveQuestion}
+              disabled={loading}
+              className="bg-blue-900 text-white px-5 py-3 rounded-lg disabled:opacity-50"
+            >
+              {loading ? "Memproses..." : editingId ? "Simpan Perubahan" : "Simpan Soal"}
+            </button>
 
-          {message && (
-            <p className="mt-4 text-sm font-medium">{message}</p>
-          )}
+            {editingId && (
+              <button
+                onClick={resetForm}
+                className="bg-slate-200 px-5 py-3 rounded-lg"
+              >
+                Batal Edit
+              </button>
+            )}
+          </div>
+
+          {message && <p className="mt-4 text-sm font-medium">{message}</p>}
         </section>
 
         <section className="bg-white rounded-xl shadow p-5 mt-6">
@@ -241,22 +352,38 @@ export default function QuestionsPage() {
             Daftar Soal ({questions.length})
           </h2>
 
-          {questions.length === 0 ? (
-            <p className="text-slate-500">Belum ada soal.</p>
-          ) : (
-            questions.map((question, index) => (
-              <div key={question.id} className="border-b py-4">
-                <p className="font-medium">
-                  {index + 1}. {question.question_text}
-                </p>
-                <p className="text-sm text-slate-500 mt-1">
-                  Tingkat kesulitan: {question.difficulty}
-                </p>
+          {questions.map((question, index) => (
+            <div key={question.id} className="border-b py-4">
+              <p className="font-medium">
+                {index + 1}. {question.question_text}
+              </p>
+
+              <p className="text-sm text-slate-500 mt-1">
+                Tingkat kesulitan: {question.difficulty}
+              </p>
+
+              <div className="flex gap-3 mt-3">
+                <button
+                  onClick={() => editQuestion(question)}
+                  disabled={loading}
+                  className="text-blue-700 font-medium"
+                >
+                  Edit
+                </button>
+
+                <button
+                  onClick={() => deleteQuestion(question.id)}
+                  disabled={loading}
+                  className="text-red-600 font-medium"
+                >
+                  Hapus
+                </button>
               </div>
-            ))
-          )}
+            </div>
+          ))}
         </section>
       </div>
     </main>
   );
 }
+
