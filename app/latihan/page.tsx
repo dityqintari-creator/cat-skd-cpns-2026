@@ -11,6 +11,8 @@ export default function LatihanPage() {
   const [selectedCategory, setSelectedCategory] = useState("");
   const [questions, setQuestions] = useState<any[]>([]);
   const [selectedAnswers, setSelectedAnswers] = useState<Record<string, string>>({});
+  const [doubtful, setDoubtful] = useState<string[]>([]);
+  const [currentIndex, setCurrentIndex] = useState(0);
   const [loading, setLoading] = useState(true);
   const [loadingQuestions, setLoadingQuestions] = useState(false);
   const [message, setMessage] = useState("");
@@ -38,6 +40,8 @@ export default function LatihanPage() {
     setSelectedCategory(categoryId);
     setQuestions([]);
     setSelectedAnswers({});
+    setDoubtful([]);
+    setCurrentIndex(0);
     setMessage("");
     setLoadingQuestions(true);
 
@@ -57,41 +61,48 @@ export default function LatihanPage() {
     setLoadingQuestions(false);
   }
 
+  function toggleDoubt(questionId: string) {
+    setDoubtful((previous) =>
+      previous.includes(questionId)
+        ? previous.filter((id) => id !== questionId)
+        : [...previous, questionId]
+    );
+  }
+
+  const currentQuestion = questions[currentIndex];
+
   return (
     <main style={{
-      maxWidth: "900px",
-      margin: "40px auto",
-      padding: "24px",
-      fontFamily: "Arial, sans-serif"
+      maxWidth: "1000px",
+      margin: "30px auto",
+      padding: "20px",
+      fontFamily: "Arial, sans-serif",
+      color: "#222"
     }}>
-      <h1>Bank Soal Latihan SKD CPNS 2026</h1>
-      <p>Pilih kategori latihan yang ingin kamu kerjakan.</p>
+      <h1>CAT SKD CPNS 2026</h1>
+      <p>Latihan soal berdasarkan kategori.</p>
 
       {loading && <p>Memuat kategori...</p>}
       {message && <p style={{ color: "red" }}>{message}</p>}
 
       {!loading && (
         <div style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
-          gap: "12px",
-          marginTop: "24px"
+          display: "flex",
+          gap: "10px",
+          margin: "20px 0",
+          flexWrap: "wrap"
         }}>
           {categories.map((category) => (
             <button
               key={category.id}
               onClick={() => loadQuestions(category.id)}
               style={{
-                padding: "20px",
-                borderRadius: "12px",
-                border: selectedCategory === category.id
-                  ? "2px solid #2563eb"
-                  : "1px solid #ddd",
-                background: selectedCategory === category.id
-                  ? "#eff6ff"
-                  : "white",
+                padding: "12px 22px",
+                borderRadius: "8px",
+                border: "1px solid #ccc",
+                background: selectedCategory === category.id ? "#2563eb" : "white",
+                color: selectedCategory === category.id ? "white" : "#222",
                 cursor: "pointer",
-                fontSize: "18px",
                 fontWeight: "bold"
               }}
             >
@@ -103,71 +114,164 @@ export default function LatihanPage() {
 
       {loadingQuestions && <p>Memuat soal...</p>}
 
-      {selectedCategory && !loadingQuestions && (
-        <section style={{ marginTop: "32px" }}>
-          <h2>Daftar Soal</h2>
-          <p>Jumlah soal: {questions.length}</p>
+      {selectedCategory && !loadingQuestions && questions.length > 0 && (
+        <section>
+          <div style={{
+            display: "flex",
+            justifyContent: "space-between",
+            flexWrap: "wrap",
+            gap: "10px",
+            marginBottom: "18px"
+          }}>
+            <strong>Soal {currentIndex + 1} dari {questions.length}</strong>
+            <span>
+              Terjawab: {Object.keys(selectedAnswers).filter(
+                (id) => questions.some((q) => q.id === id)
+              ).length} / {questions.length}
+            </span>
+          </div>
 
-          {questions.map((question, index) => (
-            <div
-              key={question.id}
+          <div style={{
+            display: "flex",
+            flexWrap: "wrap",
+            gap: "8px",
+            padding: "15px",
+            border: "1px solid #ddd",
+            borderRadius: "10px",
+            marginBottom: "20px"
+          }}>
+            {questions.map((question, index) => {
+              const answered = Boolean(selectedAnswers[question.id]);
+              const isDoubtful = doubtful.includes(question.id);
+
+              return (
+                <button
+                  key={question.id}
+                  onClick={() => setCurrentIndex(index)}
+                  title={isDoubtful ? "Ragu-ragu" : answered ? "Sudah dijawab" : "Belum dijawab"}
+                  style={{
+                    width: "42px",
+                    height: "42px",
+                    borderRadius: "7px",
+                    border: currentIndex === index ? "3px solid #111" : "1px solid #ccc",
+                    background: isDoubtful ? "#f59e0b" : answered ? "#16a34a" : "#eee",
+                    color: answered || isDoubtful ? "white" : "#222",
+                    fontWeight: "bold",
+                    cursor: "pointer"
+                  }}
+                >
+                  {index + 1}
+                </button>
+              );
+            })}
+          </div>
+
+          <div style={{
+            border: "1px solid #ddd",
+            borderRadius: "12px",
+            padding: "24px",
+            minHeight: "280px"
+          }}>
+            <h2>Soal Nomor {currentIndex + 1}</h2>
+            <p style={{ fontSize: "17px", lineHeight: "1.7" }}>
+              {currentQuestion.question_text}
+            </p>
+
+            {Array.isArray(currentQuestion.options) &&
+              currentQuestion.options.map((option: string, i: number) => {
+                const letter = String.fromCharCode(65 + i);
+                const selected = selectedAnswers[currentQuestion.id] === letter;
+
+                return (
+                  <button
+                    key={i}
+                    onClick={() =>
+                      setSelectedAnswers((previous) => ({
+                        ...previous,
+                        [currentQuestion.id]: letter
+                      }))
+                    }
+                    style={{
+                      display: "block",
+                      width: "100%",
+                      textAlign: "left",
+                      padding: "15px",
+                      margin: "10px 0",
+                      borderRadius: "8px",
+                      border: selected ? "2px solid #2563eb" : "1px solid #ccc",
+                      background: selected ? "#eff6ff" : "white",
+                      cursor: "pointer",
+                      fontSize: "16px"
+                    }}
+                  >
+                    {letter}. {option} {selected ? "✓" : ""}
+                  </button>
+                );
+              })}
+
+            <button
+              onClick={() => toggleDoubt(currentQuestion.id)}
               style={{
-                border: "1px solid #ddd",
-                borderRadius: "12px",
-                padding: "20px",
-                marginBottom: "16px"
+                marginTop: "15px",
+                padding: "11px 16px",
+                borderRadius: "8px",
+                border: "1px solid #d97706",
+                background: doubtful.includes(currentQuestion.id) ? "#f59e0b" : "white",
+                color: doubtful.includes(currentQuestion.id) ? "white" : "#92400e",
+                cursor: "pointer"
               }}
             >
-              <strong>Soal {index + 1}</strong>
-              <p>{question.question_text}</p>
+              {doubtful.includes(currentQuestion.id)
+                ? "Batalkan Ragu-ragu"
+                : "Tandai Ragu-ragu"}
+            </button>
+          </div>
 
-              {Array.isArray(question.options) &&
-                question.options.map((option: string, i: number) => {
-                  const letter = String.fromCharCode(65 + i);
-                  const isSelected = selectedAnswers[question.id] === letter;
+          <div style={{
+            display: "flex",
+            justifyContent: "space-between",
+            gap: "10px",
+            marginTop: "20px"
+          }}>
+            <button
+              disabled={currentIndex === 0}
+              onClick={() => setCurrentIndex((i) => i - 1)}
+              style={{
+                padding: "12px 20px",
+                borderRadius: "8px",
+                border: "none",
+                background: currentIndex === 0 ? "#ddd" : "#555",
+                color: "white",
+                cursor: currentIndex === 0 ? "not-allowed" : "pointer"
+              }}
+            >
+              Sebelumnya
+            </button>
 
-                  return (
-                    <button
-                      key={i}
-                      onClick={() =>
-                        setSelectedAnswers((previous) => ({
-                          ...previous,
-                          [question.id]: letter
-                        }))
-                      }
-                      style={{
-                        display: "block",
-                        width: "100%",
-                        textAlign: "left",
-                        padding: "14px",
-                        marginBottom: "8px",
-                        borderRadius: "8px",
-                        border: isSelected
-                          ? "2px solid #2563eb"
-                          : "1px solid #ddd",
-                        background: isSelected ? "#eff6ff" : "white",
-                        cursor: "pointer",
-                        fontSize: "15px"
-                      }}
-                    >
-                      {letter}. {option}
-                      {isSelected ? " ✓" : ""}
-                    </button>
-                  );
-                })}
+            <button
+              disabled={currentIndex === questions.length - 1}
+              onClick={() => setCurrentIndex((i) => i + 1)}
+              style={{
+                padding: "12px 20px",
+                borderRadius: "8px",
+                border: "none",
+                background: currentIndex === questions.length - 1 ? "#ddd" : "#2563eb",
+                color: "white",
+                cursor: currentIndex === questions.length - 1 ? "not-allowed" : "pointer"
+              }}
+            >
+              Berikutnya
+            </button>
+          </div>
 
-              <small>Tingkat kesulitan: {question.difficulty}</small>
-            </div>
-          ))}
-
-          {questions.length === 0 && (
-            <p>Belum ada soal aktif untuk kategori ini.</p>
-          )}
-
-          <p>
-            Jawaban dipilih: {Object.keys(selectedAnswers).length} dari {questions.length} soal
+          <p style={{ marginTop: "18px", fontSize: "13px", color: "#666" }}>
+            Hijau: sudah dijawab. Oranye: ragu-ragu. Abu-abu: belum dijawab.
           </p>
         </section>
+      )}
+
+      {selectedCategory && !loadingQuestions && questions.length === 0 && (
+        <p>Belum ada soal aktif untuk kategori ini.</p>
       )}
     </main>
   );
